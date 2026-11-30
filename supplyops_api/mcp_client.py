@@ -6,6 +6,7 @@ from pathlib import Path
 
 import anyio
 from mcp import Client, StdioServerParameters
+from mcp.types import TextContent
 
 from supplyops_api.settings import settings
 
@@ -43,7 +44,7 @@ async def main() -> None:
             print(f"\nResult from {tool_name}({arguments}):")
             print(json.dumps(result.structured_content, indent=2, default=str))
             if result.is_error:
-                print("Tool returned an error:", [block.text for block in result.content if hasattr(block, "text")])
+                print("Tool returned an error:", [block.text for block in result.content if isinstance(block, TextContent)])
 
 
 if __name__ == "__main__":
