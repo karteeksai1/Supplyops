@@ -7,8 +7,13 @@ from supplyops_api.models import Inventory, PurchaseOrder, PurchaseOrderLine, Su
 from supplyops_api.schemas import (
     HealthRead,
     InventoryRead,
+    ProductSummary,
+    PurchaseOrderLineRead,
     PurchaseOrderRead,
+    ShipmentRead,
+    SupplierProductRead,
     SupplierRead,
+    WarehouseSummary,
 )
 
 
@@ -26,8 +31,8 @@ def health() -> HealthRead:
 
 def inventory_read(row: Inventory) -> InventoryRead:
     return InventoryRead(
-        product=row.product,
-        warehouse=row.warehouse,
+        product=ProductSummary.model_validate(row.product),
+        warehouse=WarehouseSummary.model_validate(row.warehouse),
         on_hand_quantity=row.on_hand_quantity,
         reorder_point=row.reorder_point,
         below_reorder_point=row.on_hand_quantity < row.reorder_point,
@@ -91,8 +96,8 @@ def list_orders(
             warehouse_name=order.warehouse.warehouse_name,
             ordered_date=order.ordered_date,
             status=order.status,
-            lines=order.lines,
-            shipments=order.shipments,
+            lines=[PurchaseOrderLineRead.model_validate(line) for line in order.lines],
+            shipments=[ShipmentRead.model_validate(shipment) for shipment in order.shipments],
         )
         for order in orders
     ]
@@ -110,5 +115,5 @@ def supplier_detail(supplier_id: str, db: Session = Depends(get_db)) -> Supplier
         supplier_id=supplier.supplier_id,
         supplier_name=supplier.supplier_name,
         country=supplier.country,
-        products=supplier.products,
+        products=[SupplierProductRead.model_validate(item) for item in supplier.products],
     )
