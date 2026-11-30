@@ -45,9 +45,9 @@ Ask the company which system owns each field before extracting anything. Keep a 
 
 This project uses SQLite. The `stage1_seed.sql` file is a setup script, not the live database: running it creates the tables and inserts the sample rows into a `supplyops.db` file in the project directory. SQLite keeps those records after the API stops. There is no separate database server to run. When real company data is authorized, ingest extracts into staging tables and transform/validate them before loading the application tables. A small script or scheduled pipeline handles extraction and transformation.
 
-## Out of scope for Stage 1
+## Original Stage 1 boundary
 
-Forecasting, alert delivery, authentication/roles, real ERP/TMS connections, automatic purchase-order creation, and user approval workflows. Later, actions such as creating a PO should be explicit proposals with the supporting evidence and require user approval before any write reaches the source system.
+Forecasting, alert delivery, authentication/roles, real ERP/TMS connections, automatic purchase-order creation, and user approval workflows were outside the original Stage 1. Authentication and organization-scoped access are introduced in Stage 3. Actions such as creating a PO should remain explicit proposals with supporting evidence and require user approval before any write reaches a source system.
 
 ## Entity relationship diagram
 

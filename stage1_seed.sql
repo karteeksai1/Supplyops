@@ -3,8 +3,39 @@
 
 BEGIN;
 
+CREATE TABLE organizations (
+    organization_id text PRIMARY KEY,
+    organization_name text NOT NULL
+);
+
+CREATE TABLE roles (
+    role_name text PRIMARY KEY,
+    description text NOT NULL
+);
+
+CREATE TABLE users (
+    user_id text PRIMARY KEY,
+    organization_id text NOT NULL REFERENCES organizations(organization_id),
+    email text NOT NULL UNIQUE,
+    full_name text NOT NULL,
+    password_hash text NOT NULL,
+    role_name text NOT NULL REFERENCES roles(role_name),
+    is_active boolean NOT NULL DEFAULT true,
+    created_at timestamp NOT NULL
+);
+
+INSERT INTO organizations (organization_id, organization_name) VALUES
+    ('ORG-DEMO', 'Northstar Supply Demo'),
+    ('ORG-OTHER', 'Bluebird Supply Demo');
+
+INSERT INTO roles (role_name, description) VALUES
+    ('viewer', 'Can read organization supply-chain records.'),
+    ('operator', 'Can read records and perform operational work when write actions are added.'),
+    ('manager', 'Can read records and manage organization access.');
+
 CREATE TABLE products (
     product_id text PRIMARY KEY,
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     sku text NOT NULL UNIQUE,
     product_name text NOT NULL,
     unit_of_measure text NOT NULL,
@@ -13,6 +44,7 @@ CREATE TABLE products (
 
 CREATE TABLE warehouses (
     warehouse_id text PRIMARY KEY,
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     warehouse_name text NOT NULL,
     city text NOT NULL,
     region text NOT NULL
@@ -20,6 +52,7 @@ CREATE TABLE warehouses (
 
 CREATE TABLE suppliers (
     supplier_id text PRIMARY KEY,
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     supplier_name text NOT NULL,
     country text NOT NULL
 );
@@ -27,6 +60,7 @@ CREATE TABLE suppliers (
 CREATE TABLE supplier_products (
     supplier_id text NOT NULL REFERENCES suppliers(supplier_id),
     product_id text NOT NULL REFERENCES products(product_id),
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     lead_time_days integer NOT NULL CHECK (lead_time_days >= 0),
     unit_cost numeric(10,2) NOT NULL CHECK (unit_cost >= 0),
     currency char(3) NOT NULL DEFAULT 'USD',
@@ -36,6 +70,7 @@ CREATE TABLE supplier_products (
 CREATE TABLE inventory (
     product_id text NOT NULL REFERENCES products(product_id),
     warehouse_id text NOT NULL REFERENCES warehouses(warehouse_id),
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     on_hand_quantity integer NOT NULL CHECK (on_hand_quantity >= 0),
     reorder_point integer NOT NULL CHECK (reorder_point >= 0),
     as_of_date date NOT NULL,
@@ -44,6 +79,7 @@ CREATE TABLE inventory (
 
 CREATE TABLE purchase_orders (
     purchase_order_id text PRIMARY KEY,
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     supplier_id text NOT NULL REFERENCES suppliers(supplier_id),
     warehouse_id text NOT NULL REFERENCES warehouses(warehouse_id),
     ordered_date date NOT NULL,
@@ -53,6 +89,7 @@ CREATE TABLE purchase_orders (
 CREATE TABLE purchase_order_lines (
     purchase_order_id text NOT NULL REFERENCES purchase_orders(purchase_order_id),
     line_number integer NOT NULL CHECK (line_number > 0),
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     product_id text NOT NULL REFERENCES products(product_id),
     quantity_ordered integer NOT NULL CHECK (quantity_ordered > 0),
     unit_cost numeric(10,2) NOT NULL CHECK (unit_cost >= 0),
@@ -61,6 +98,7 @@ CREATE TABLE purchase_order_lines (
 
 CREATE TABLE shipments (
     shipment_id text PRIMARY KEY,
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     purchase_order_id text NOT NULL REFERENCES purchase_orders(purchase_order_id),
     status text NOT NULL CHECK (status IN ('preparing', 'in_transit', 'delivered', 'delayed', 'cancelled')),
     shipped_date date,
@@ -71,12 +109,17 @@ CREATE TABLE shipments (
 CREATE TABLE daily_demand (
     product_id text NOT NULL REFERENCES products(product_id),
     warehouse_id text NOT NULL REFERENCES warehouses(warehouse_id),
+    organization_id text NOT NULL DEFAULT 'ORG-DEMO' REFERENCES organizations(organization_id),
     demand_date date NOT NULL,
     units_sold integer NOT NULL CHECK (units_sold >= 0),
     PRIMARY KEY (product_id, warehouse_id, demand_date)
 );
 
 CREATE INDEX idx_inventory_below_reorder ON inventory (on_hand_quantity, reorder_point);
+CREATE INDEX idx_inventory_organization ON inventory (organization_id);
+CREATE INDEX idx_orders_organization ON purchase_orders (organization_id);
+CREATE INDEX idx_supplier_organization ON suppliers (organization_id);
+CREATE INDEX idx_users_organization ON users (organization_id);
 CREATE INDEX idx_shipments_eta ON shipments (eta_date) WHERE status IN ('preparing', 'in_transit', 'delayed');
 CREATE INDEX idx_daily_demand_date ON daily_demand (demand_date);
 
@@ -153,5 +196,13 @@ INSERT INTO daily_demand (product_id, warehouse_id, demand_date, units_sold) VAL
     ('P-400', 'W-WEST', '2026-11-26', 4), ('P-400', 'W-WEST', '2026-11-27', 5),
     ('P-400', 'W-WEST', '2026-11-28', 4), ('P-400', 'W-WEST', '2026-11-29', 5),
     ('P-400', 'W-WEST', '2026-11-30', 6);
+
+-- A second tenant has its own SKU and stock for tenant-isolation demonstrations.
+INSERT INTO products (product_id, organization_id, sku, product_name, unit_of_measure) VALUES
+    ('P-OTHER-100', 'ORG-OTHER', 'BLUE-COFFEE-1K', 'Bluebird Demo Coffee Beans 1 kg', 'bag');
+INSERT INTO warehouses (warehouse_id, organization_id, warehouse_name, city, region) VALUES
+    ('W-OTHER', 'ORG-OTHER', 'Bluebird Demo Warehouse', 'Boise', 'US Mountain');
+INSERT INTO inventory (product_id, warehouse_id, organization_id, on_hand_quantity, reorder_point, as_of_date) VALUES
+    ('P-OTHER-100', 'W-OTHER', 'ORG-OTHER', 12, 20, '2026-11-30');
 
 COMMIT;

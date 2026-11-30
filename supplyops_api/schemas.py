@@ -1,7 +1,8 @@
 from datetime import date
 from decimal import Decimal
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProductSummary(BaseModel):
@@ -84,3 +85,32 @@ class SupplierRead(BaseModel):
 
 class HealthRead(BaseModel):
     status: str
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=320)
+    password: str = Field(min_length=8, max_length=256)
+
+
+class TokenRead(BaseModel):
+    access_token: str
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: int
+
+
+class UserRead(BaseModel):
+    user_id: str
+    email: str
+    full_name: str
+    role_name: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class CurrentUserRead(UserRead):
+    organization_id: str
+    organization_name: str
+
+
+class OrganizationUserRead(UserRead):
+    organization_id: str

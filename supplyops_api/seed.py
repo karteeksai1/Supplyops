@@ -5,6 +5,8 @@ from pathlib import Path
 
 from sqlalchemy.engine import make_url
 
+from supplyops_api.database import SessionLocal
+from supplyops_api.demo_users import ensure_demo_users
 from supplyops_api.settings import settings
 
 
@@ -31,7 +33,10 @@ def main() -> None:
             )
         connection.executescript(seed_file.read_text(encoding="utf-8"))
 
-    print(f"Loaded demo schema and records into {database_path}")
+    with SessionLocal() as session:
+        ensure_demo_users(session)
+
+    print(f"Loaded demo schema, records, and local demo users into {database_path}")
 
 
 if __name__ == "__main__":

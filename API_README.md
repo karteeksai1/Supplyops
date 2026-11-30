@@ -1,6 +1,6 @@
 # Stage 2: FastAPI read-only backend
 
-This service exposes the Stage 1 data through validated JSON endpoints. It uses FastAPI, SQLAlchemy 2, Pydantic, and SQLite. SQLite is included with Python, so there is no separate database server to install or start. All routes are read-only; there are no create/update/delete endpoints.
+This service exposes Stage 1 data through authenticated, organization-scoped JSON endpoints. It uses FastAPI, SQLAlchemy 2, Pydantic, and SQLite. SQLite is included with Python, so there is no separate database server to install or start. Supply-chain routes remain read-only; there are no create/update/delete endpoints.
 
 ## Run locally
 
@@ -9,17 +9,19 @@ This service exposes the Stage 1 data through validated JSON endpoints. It uses 
    ```sh
    python3 -m venv .venv
    source .venv/bin/activate
-   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    cp .env.example .env
    ```
 
-2. Create the local database file and load the schema and demo records:
+2. For a **new** database file, create the schema, demo records, roles, and development accounts:
 
    ```sh
    python -m supplyops_api.seed
    ```
 
-   This creates `supplyops.db` in the project directory. The file is ignored by Git because it contains the local database. `stage1_seed.sql` defines the tables and fabricated demo rows; `supplyops_api.seed` loads it using Python's built-in SQLite driver.
+   This creates `supplyops.db` in the project directory. The file is ignored by Git because it contains the local database. `stage1_seed.sql` defines the tables and fabricated demo rows; `supplyops_api.seed` loads it using Python's built-in SQLite driver and creates local demo users with hashed passwords.
+
+   If you already have a Stage 2 `supplyops.db`, run `python -m supplyops_api.migrate` instead. It preserves the existing demo rows, assigns them to the Northstar demo organization, adds roles/users, and adds a separate Bluebird sample inventory record for the isolation example. Migration steps run inside a SQLite transaction.
 
 3. Start the API:
 
@@ -29,20 +31,50 @@ This service exposes the Stage 1 data through validated JSON endpoints. It uses 
 
 4. Open `http://127.0.0.1:8000/docs` for the interactive OpenAPI page.
 
-The default connection is `sqlite:///./supplyops.db`. If you edit `.env`, keep the database URL pointing to a file-backed SQLite database. The seed command intentionally refuses to load into a database that already has tables, to avoid duplicating or overwriting existing data. To start fresh, stop the API, remove `supplyops.db`, then run the seed command again.
+The default connection is `sqlite:///./supplyops.db`. If you edit `.env`, keep the database URL pointing to a file-backed SQLite database. The seed command intentionally refuses to load into a database that already has tables, to avoid duplicating or overwriting existing data. To start with a fresh demo database, stop the API, rename or remove `supplyops.db`, then run the seed command.
+
+## Development demo accounts
+
+These accounts are created only by the local seed/migration command. Passwords are hashed with Argon2; the example passwords are for local learning only and must not be reused for real users.
+
+| Organization | Role | Email | Demo password |
+| --- | --- | --- | --- |
+| Northstar Supply Demo | viewer | `viewer@northstar.example` | `Demo-Viewer-Stage3!` |
+| Northstar Supply Demo | operator | `operator@northstar.example` | `Demo-Operator-Stage3!` |
+| Northstar Supply Demo | manager | `manager@northstar.example` | `Demo-Manager-Stage3!` |
+| Bluebird Supply Demo | manager | `manager@bluebird.example` | `Demo-Other-Stage3!` |
+
+The application generates a random JWT signing key if `SUPPLYOPS_JWT_SECRET_KEY` is not set. That is convenient for local work, but tokens stop working after the process restarts. Set a stable, random secret in `.env` if you want tokens to survive restarts; do not commit it.
 
 ## Endpoints
 
 | Method and path | Purpose |
 | --- | --- |
-| `GET /health` | Process health check |
-| `GET /inventory` | List inventory; optional `product_id`, `warehouse_id`, and `below_reorder_point` filters |
-| `GET /inventory/{product_id}` | Inventory balances for that product across warehouses; 404 when no balance exists |
-| `GET /orders` | Purchase orders including lines and shipment ETAs; optional `status` filter |
-| `GET /suppliers/{supplier_id}` | Supplier details and its catalog items/lead times; 404 when absent |
+| `GET /health` | Public process health check |
+| `POST /auth/token` | Verify email/password and return a signed bearer token |
+| `GET /auth/me` | Return the authenticated user's organization and role |
+| `GET /inventory` | Authenticated list; optional `product_id`, `warehouse_id`, and `below_reorder_point` filters |
+| `GET /inventory/{product_id}` | Authenticated inventory balances in the user's organization; 404 for another organization's product |
+| `GET /orders` | Authenticated purchase orders, lines, and shipment ETAs; optional `status` filter |
+| `GET /suppliers/{supplier_id}` | Authenticated supplier detail in the user's organization; 404 when absent or owned by another organization |
+| `GET /users` | Manager-only list of users in the manager's own organization |
 
 Responses include related product, warehouse, supplier, and shipment fields so clients can show useful context without making one request per row. The API derives `below_reorder_point` from current on-hand quantity and the stored reorder point.
 
+## Authentication and tenant isolation examples
+
+Get a token using the email/password for a local demo account:
+
+```sh
+curl -X POST http://127.0.0.1:8000/auth/token \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"viewer@northstar.example","password":"Demo-Viewer-Stage3!"}'
+```
+
+Copy `access_token` from the response and send it as `Authorization: Bearer <token>` on protected routes. The organization ID is loaded from the authenticated user record, never accepted from a request parameter. The Northstar viewer can list Northstar inventory, but `GET /inventory/P-OTHER-100` returns 404 even though that sample record exists for Bluebird. The Bluebird manager can read that record with their own token.
+
+All three roles can read supply-chain data in their own organization. Only managers can call `GET /users`; operators and viewers receive 403. Role permissions for future write actions can be added when those actions exist.
+
 ## Learning note
 
-SQLAlchemy models map Python classes to relational tables. Pydantic schemas validate the JSON returned to API clients. SQLite stores the rows in one local database file; the database file is separate from the Python API process.
+SQLAlchemy models map Python classes to relational tables. Pydantic schemas validate the JSON returned to API clients. Argon2 password hashes are stored instead of plaintext passwords. Short-lived signed bearer tokens identify the user; the API reloads the active user's organization and role on every request. Each data query filters by that organization. SQLite stores the rows in one local database file, separate from the Python API process.
