@@ -78,3 +78,5 @@ All three roles can read supply-chain data in their own organization. Only manag
 ## Learning note
 
 SQLAlchemy models map Python classes to relational tables. Pydantic schemas validate the JSON returned to API clients. Argon2 password hashes are stored instead of plaintext passwords. Short-lived signed bearer tokens identify the user; the API reloads the active user's organization and role on every request. Each data query filters by that organization. SQLite stores the rows in one local database file, separate from the Python API process.
+
+For the first local MCP server and client, see [MCP_README.md](MCP_README.md).

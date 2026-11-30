@@ -6,6 +6,7 @@ from pydantic import Field
 
 class Settings(BaseSettings):
     database_url: str = "sqlite:///./supplyops.db"
+    mcp_organization_id: str = "ORG-DEMO"
     jwt_secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     access_token_expire_minutes: int = 30
 
