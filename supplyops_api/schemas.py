@@ -1,0 +1,86 @@
+from datetime import date
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict
+
+
+class ProductSummary(BaseModel):
+    product_id: str
+    sku: str
+    product_name: str
+    unit_of_measure: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class WarehouseSummary(BaseModel):
+    warehouse_id: str
+    warehouse_name: str
+    city: str
+    region: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class InventoryRead(BaseModel):
+    product: ProductSummary
+    warehouse: WarehouseSummary
+    on_hand_quantity: int
+    reorder_point: int
+    below_reorder_point: bool
+    as_of_date: date
+
+
+class ShipmentRead(BaseModel):
+    shipment_id: str
+    status: str
+    shipped_date: date | None
+    eta_date: date | None
+    carrier_reference: str | None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PurchaseOrderLineRead(BaseModel):
+    line_number: int
+    product: ProductSummary
+    quantity_ordered: int
+    unit_cost: Decimal
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class PurchaseOrderRead(BaseModel):
+    purchase_order_id: str
+    supplier_id: str
+    supplier_name: str
+    warehouse_id: str
+    warehouse_name: str
+    ordered_date: date
+    status: str
+    lines: list[PurchaseOrderLineRead]
+    shipments: list[ShipmentRead]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SupplierProductRead(BaseModel):
+    product: ProductSummary
+    lead_time_days: int
+    unit_cost: Decimal
+    currency: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SupplierRead(BaseModel):
+    supplier_id: str
+    supplier_name: str
+    country: str
+    products: list[SupplierProductRead]
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class HealthRead(BaseModel):
+    status: str
