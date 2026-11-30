@@ -41,9 +41,9 @@ For a real deployment, the likely sources are:
 
 Ask the company which system owns each field before extracting anything. Keep a source extract unchanged, then transform it into the model: normalize names and IDs, map source identifiers to stable internal keys, standardize timestamps/time zones and units, deduplicate records, validate foreign keys and quantities, and record when and where each value came from. For changing balances and ETAs, preserve an `as_of`/observed timestamp or history so the copilot can explain what it knew at a given time. Load through a staging area and reconcile row counts/totals before trusting it. Get permission and use least-privilege, read-only credentials for a read-only prototype.
 
-## Is Neon a reasonable choice?
+## Where the prototype data lives
 
-Yes. Neon provides managed PostgreSQL, so it is a reasonable place to host this relational model for a prototype. The SQL seed file can be run against a Neon database after connecting with a PostgreSQL client. Keep credentials in environment variables or a secret manager; never commit a connection string. Start with fabricated data. When real company data is authorized, ingest extracts into staging tables and transform/validate them before loading these application tables. Neon is the database host, not the source of supply-chain truth and not an ETL tool by itself; a small script or scheduled pipeline will do the extraction and transformation.
+This project uses SQLite. The `stage1_seed.sql` file is a setup script, not the live database: running it creates the tables and inserts the sample rows into a `supplyops.db` file in the project directory. SQLite keeps those records after the API stops. There is no separate database server to run. When real company data is authorized, ingest extracts into staging tables and transform/validate them before loading the application tables. A small script or scheduled pipeline handles extraction and transformation.
 
 ## Out of scope for Stage 1
 
@@ -69,6 +69,6 @@ erDiagram
 ## Suggested learning path
 
 1. Review the entities and discuss whether the relationships match the business.
-2. Run `stage1_seed.sql` in a disposable PostgreSQL database (Neon is fine).
+2. Load `stage1_seed.sql` into a local SQLite database with `python -m supplyops_api.seed`.
 3. Query inventory against reorder points, then join open orders and shipment ETAs to explain possible coverage.
 4. Replace one synthetic source at a time with an authorized, validated extract.

@@ -1,6 +1,5 @@
--- Supplyops Stage 1 demo schema and seed data.
+-- Supplyops Stage 1 demo schema and seed data for SQLite.
 -- All records are fabricated. Safe for a disposable learning database only.
--- Compatible with PostgreSQL (including Neon).
 
 BEGIN;
 
@@ -104,19 +103,19 @@ INSERT INTO supplier_products (supplier_id, product_id, lead_time_days, unit_cos
     ('S-ALPHA', 'P-400', 10, 6.75, 'USD');
 
 INSERT INTO inventory (product_id, warehouse_id, on_hand_quantity, reorder_point, as_of_date) VALUES
-    ('P-100', 'W-EAST', 42, 50, DATE '2026-11-30'),
-    ('P-200', 'W-EAST', 180, 120, DATE '2026-11-30'),
-    ('P-300', 'W-EAST', 36, 45, DATE '2026-11-30'),
-    ('P-400', 'W-EAST', 70, 30, DATE '2026-11-30'),
-    ('P-100', 'W-WEST', 64, 40, DATE '2026-11-30'),
-    ('P-200', 'W-WEST', 55, 90, DATE '2026-11-30'),
-    ('P-300', 'W-WEST', 82, 60, DATE '2026-11-30'),
-    ('P-400', 'W-WEST', 24, 35, DATE '2026-11-30');
+    ('P-100', 'W-EAST', 42, 50, '2026-11-30'),
+    ('P-200', 'W-EAST', 180, 120, '2026-11-30'),
+    ('P-300', 'W-EAST', 36, 45, '2026-11-30'),
+    ('P-400', 'W-EAST', 70, 30, '2026-11-30'),
+    ('P-100', 'W-WEST', 64, 40, '2026-11-30'),
+    ('P-200', 'W-WEST', 55, 90, '2026-11-30'),
+    ('P-300', 'W-WEST', 82, 60, '2026-11-30'),
+    ('P-400', 'W-WEST', 24, 35, '2026-11-30');
 
 INSERT INTO purchase_orders (purchase_order_id, supplier_id, warehouse_id, ordered_date, status) VALUES
-    ('PO-7001', 'S-ALPHA', 'W-EAST', DATE '2026-11-20', 'confirmed'),
-    ('PO-7002', 'S-CHARLIE', 'W-WEST', DATE '2026-11-22', 'submitted'),
-    ('PO-7003', 'S-BRAVO', 'W-EAST', DATE '2026-11-25', 'confirmed');
+    ('PO-7001', 'S-ALPHA', 'W-EAST', '2026-11-20', 'confirmed'),
+    ('PO-7002', 'S-CHARLIE', 'W-WEST', '2026-11-22', 'submitted'),
+    ('PO-7003', 'S-BRAVO', 'W-EAST', '2026-11-25', 'confirmed');
 
 INSERT INTO purchase_order_lines (purchase_order_id, line_number, product_id, quantity_ordered, unit_cost) VALUES
     ('PO-7001', 1, 'P-100', 60, 18.50),
@@ -124,35 +123,35 @@ INSERT INTO purchase_order_lines (purchase_order_id, line_number, product_id, qu
     ('PO-7003', 1, 'P-300', 80, 31.00);
 
 INSERT INTO shipments (shipment_id, purchase_order_id, status, shipped_date, eta_date, carrier_reference) VALUES
-    ('SH-9001', 'PO-7001', 'in_transit', DATE '2026-11-24', DATE '2026-12-04', 'DEMO-TRACK-1001'),
-    ('SH-9002', 'PO-7002', 'preparing', NULL, DATE '2026-12-05', 'DEMO-TRACK-1002'),
-    ('SH-9003', 'PO-7003', 'delayed', DATE '2026-11-27', DATE '2026-12-08', 'DEMO-TRACK-1003');
+    ('SH-9001', 'PO-7001', 'in_transit', '2026-11-24', '2026-12-04', 'DEMO-TRACK-1001'),
+    ('SH-9002', 'PO-7002', 'preparing', NULL, '2026-12-05', 'DEMO-TRACK-1002'),
+    ('SH-9003', 'PO-7003', 'delayed', '2026-11-27', '2026-12-08', 'DEMO-TRACK-1003');
 
 -- Illustrative 7-day demand window: 2026-11-24 through 2026-11-30.
 INSERT INTO daily_demand (product_id, warehouse_id, demand_date, units_sold) VALUES
-    ('P-100', 'W-EAST', DATE '2026-11-24', 8), ('P-100', 'W-EAST', DATE '2026-11-25', 9),
-    ('P-100', 'W-EAST', DATE '2026-11-26', 8), ('P-100', 'W-EAST', DATE '2026-11-27', 10),
-    ('P-100', 'W-EAST', DATE '2026-11-28', 11), ('P-100', 'W-EAST', DATE '2026-11-29', 9),
-    ('P-100', 'W-EAST', DATE '2026-11-30', 10),
-    ('P-200', 'W-EAST', DATE '2026-11-24', 16), ('P-200', 'W-EAST', DATE '2026-11-25', 18),
-    ('P-200', 'W-EAST', DATE '2026-11-26', 17), ('P-200', 'W-EAST', DATE '2026-11-27', 19),
-    ('P-200', 'W-EAST', DATE '2026-11-28', 18), ('P-200', 'W-EAST', DATE '2026-11-29', 20),
-    ('P-200', 'W-EAST', DATE '2026-11-30', 19),
-    ('P-300', 'W-EAST', DATE '2026-11-24', 6), ('P-300', 'W-EAST', DATE '2026-11-25', 6),
-    ('P-300', 'W-EAST', DATE '2026-11-26', 7), ('P-300', 'W-EAST', DATE '2026-11-27', 7),
-    ('P-300', 'W-EAST', DATE '2026-11-28', 8), ('P-300', 'W-EAST', DATE '2026-11-29', 7),
-    ('P-300', 'W-EAST', DATE '2026-11-30', 8),
-    ('P-100', 'W-WEST', DATE '2026-11-24', 5), ('P-100', 'W-WEST', DATE '2026-11-25', 6),
-    ('P-100', 'W-WEST', DATE '2026-11-26', 6), ('P-100', 'W-WEST', DATE '2026-11-27', 5),
-    ('P-100', 'W-WEST', DATE '2026-11-28', 7), ('P-100', 'W-WEST', DATE '2026-11-29', 6),
-    ('P-100', 'W-WEST', DATE '2026-11-30', 6),
-    ('P-200', 'W-WEST', DATE '2026-11-24', 12), ('P-200', 'W-WEST', DATE '2026-11-25', 13),
-    ('P-200', 'W-WEST', DATE '2026-11-26', 14), ('P-200', 'W-WEST', DATE '2026-11-27', 15),
-    ('P-200', 'W-WEST', DATE '2026-11-28', 14), ('P-200', 'W-WEST', DATE '2026-11-29', 16),
-    ('P-200', 'W-WEST', DATE '2026-11-30', 15),
-    ('P-400', 'W-WEST', DATE '2026-11-24', 4), ('P-400', 'W-WEST', DATE '2026-11-25', 5),
-    ('P-400', 'W-WEST', DATE '2026-11-26', 4), ('P-400', 'W-WEST', DATE '2026-11-27', 5),
-    ('P-400', 'W-WEST', DATE '2026-11-28', 4), ('P-400', 'W-WEST', DATE '2026-11-29', 5),
-    ('P-400', 'W-WEST', DATE '2026-11-30', 6);
+    ('P-100', 'W-EAST', '2026-11-24', 8), ('P-100', 'W-EAST', '2026-11-25', 9),
+    ('P-100', 'W-EAST', '2026-11-26', 8), ('P-100', 'W-EAST', '2026-11-27', 10),
+    ('P-100', 'W-EAST', '2026-11-28', 11), ('P-100', 'W-EAST', '2026-11-29', 9),
+    ('P-100', 'W-EAST', '2026-11-30', 10),
+    ('P-200', 'W-EAST', '2026-11-24', 16), ('P-200', 'W-EAST', '2026-11-25', 18),
+    ('P-200', 'W-EAST', '2026-11-26', 17), ('P-200', 'W-EAST', '2026-11-27', 19),
+    ('P-200', 'W-EAST', '2026-11-28', 18), ('P-200', 'W-EAST', '2026-11-29', 20),
+    ('P-200', 'W-EAST', '2026-11-30', 19),
+    ('P-300', 'W-EAST', '2026-11-24', 6), ('P-300', 'W-EAST', '2026-11-25', 6),
+    ('P-300', 'W-EAST', '2026-11-26', 7), ('P-300', 'W-EAST', '2026-11-27', 7),
+    ('P-300', 'W-EAST', '2026-11-28', 8), ('P-300', 'W-EAST', '2026-11-29', 7),
+    ('P-300', 'W-EAST', '2026-11-30', 8),
+    ('P-100', 'W-WEST', '2026-11-24', 5), ('P-100', 'W-WEST', '2026-11-25', 6),
+    ('P-100', 'W-WEST', '2026-11-26', 6), ('P-100', 'W-WEST', '2026-11-27', 5),
+    ('P-100', 'W-WEST', '2026-11-28', 7), ('P-100', 'W-WEST', '2026-11-29', 6),
+    ('P-100', 'W-WEST', '2026-11-30', 6),
+    ('P-200', 'W-WEST', '2026-11-24', 12), ('P-200', 'W-WEST', '2026-11-25', 13),
+    ('P-200', 'W-WEST', '2026-11-26', 14), ('P-200', 'W-WEST', '2026-11-27', 15),
+    ('P-200', 'W-WEST', '2026-11-28', 14), ('P-200', 'W-WEST', '2026-11-29', 16),
+    ('P-200', 'W-WEST', '2026-11-30', 15),
+    ('P-400', 'W-WEST', '2026-11-24', 4), ('P-400', 'W-WEST', '2026-11-25', 5),
+    ('P-400', 'W-WEST', '2026-11-26', 4), ('P-400', 'W-WEST', '2026-11-27', 5),
+    ('P-400', 'W-WEST', '2026-11-28', 4), ('P-400', 'W-WEST', '2026-11-29', 5),
+    ('P-400', 'W-WEST', '2026-11-30', 6);
 
 COMMIT;
