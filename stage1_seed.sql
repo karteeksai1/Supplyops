@@ -38,6 +38,22 @@ CREATE TABLE copilot_actions (
     completed_at timestamp
 );
 
+CREATE TABLE background_jobs (
+    job_id text PRIMARY KEY,
+    organization_id text NOT NULL REFERENCES organizations(organization_id),
+    requested_by_user_id text NOT NULL REFERENCES users(user_id),
+    job_type text NOT NULL,
+    status text NOT NULL,
+    progress_percent integer NOT NULL DEFAULT 0,
+    progress_message text NOT NULL,
+    request_payload json NOT NULL,
+    result_payload json,
+    error_message text,
+    created_at timestamp NOT NULL,
+    updated_at timestamp NOT NULL,
+    completed_at timestamp
+);
+
 INSERT INTO organizations (organization_id, organization_name) VALUES
     ('ORG-DEMO', 'Northstar Supply Demo'),
     ('ORG-OTHER', 'Bluebird Supply Demo');
@@ -135,6 +151,7 @@ CREATE INDEX idx_orders_organization ON purchase_orders (organization_id);
 CREATE INDEX idx_supplier_organization ON suppliers (organization_id);
 CREATE INDEX idx_users_organization ON users (organization_id);
 CREATE INDEX idx_copilot_actions_org_status ON copilot_actions (organization_id, status, requested_at);
+CREATE INDEX idx_background_jobs_org_created ON background_jobs (organization_id, created_at);
 CREATE INDEX idx_shipments_eta ON shipments (eta_date) WHERE status IN ('preparing', 'in_transit', 'delayed');
 CREATE INDEX idx_daily_demand_date ON daily_demand (demand_date);
 
