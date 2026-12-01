@@ -90,6 +90,14 @@ Add your key as `GROQ_API_KEY=...` in the local `.env` file; do not commit the k
 {"question":"Will BEAN-1K run out in Newark before its next delivery?"}
 ```
 
-The endpoint uses the authenticated user's organization when it starts the read-only MCP server, lets Groq select tools, executes only tools advertised by that server, and returns the answer plus tool names, arguments, and data used as sources. Stockout questions retrieve inventory, demand observations, and open purchase orders. The app uses the Stage 4 Python functions for the arithmetic and gives those estimates to the model to explain.
+The endpoint uses the authenticated user's organization when it starts the read-only MCP server, executes only tools advertised by that server, and returns the answer plus tool names, arguments, and data used as sources. Stockout questions retrieve inventory, demand observations, and open purchase orders. The app uses the Stage 4 Python functions for the arithmetic and gives those estimates to the model to explain.
 
 If a product, warehouse, demand history, or shipment ETA is missing, the answer should say that the conclusion is unavailable or inconclusive. The model does not receive direct database access, and the MCP tools remain read-only. The question and selected tool results are sent to Groq to generate the response, so use only data you're permitted to process with that provider.
+
+## Stage 7: Explicit LangGraph workflow
+
+The copilot runs as a compiled LangGraph with five named steps: `understand_question`, `fetch_supply_data`, `calculate_risk`, `check_evidence`, and `return_answer`. The first Groq call classifies the question and extracts identifiers. Missing product or location details for a stockout question route to a clarification response. Otherwise, the graph calls only the relevant tools advertised by the local MCP server, runs the existing Python calculations, checks for matching inventory/demand/ETA evidence, then asks Groq to explain the result.
+
+The graph permits at most four MCP calls per question. Each call has an 8 second timeout and the entire MCP session is capped at 12 seconds. Groq calls have a 25 second timeout and no automatic retry. Tool failures and timeouts are kept as evidence errors; incomplete demand windows, absent demand observations, and missing shipment ETAs are reported as inconclusive. The organization scope still comes from the authenticated user and is passed only to the local MCP process.
+
+To check Groq connectivity, the application sends a small authenticated chat request using `GROQ_API_KEY` and the configured `GROQ_MODEL`. A missing or rejected key appears as a clear copilot request error; never paste the key into source control or chat.
