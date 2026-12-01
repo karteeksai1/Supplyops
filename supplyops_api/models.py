@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import Boolean, CHAR, Date, DateTime, ForeignKey, Integer, Numeric, String
+from sqlalchemy import JSON, Boolean, CHAR, Date, DateTime, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -132,3 +132,21 @@ class DailyDemand(Base):
     organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.organization_id"), nullable=False)
     demand_date: Mapped[date] = mapped_column(Date, primary_key=True)
     units_sold: Mapped[int] = mapped_column(Integer)
+
+
+class CopilotAction(Base):
+    """Audit record for an action proposed by the copilot and reviewed by a manager."""
+
+    __tablename__ = "copilot_actions"
+
+    action_id: Mapped[str] = mapped_column(String, primary_key=True)
+    organization_id: Mapped[str] = mapped_column(ForeignKey("organizations.organization_id"), nullable=False)
+    requested_by_user_id: Mapped[str] = mapped_column(ForeignKey("users.user_id"), nullable=False)
+    approved_by_user_id: Mapped[str | None] = mapped_column(ForeignKey("users.user_id"), nullable=True)
+    action_type: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False)
+    request_payload: Mapped[dict] = mapped_column(JSON, nullable=False)
+    result_payload: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

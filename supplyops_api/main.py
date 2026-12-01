@@ -5,10 +5,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from supplyops_api.auth import authenticate_user, create_access_token, get_current_user, require_roles
+from supplyops_api.actions import (
+    ActionConflictError,
+    ActionProposalError,
+    decide_action,
+    prepare_purchase_order_draft,
+    prepare_supplier_follow_up_draft,
+)
 from supplyops_api.copilot import GroqKeyMissingError, GroqRequestError, answer_question
 from supplyops_api.database import get_db
 from supplyops_api.models import (
     Inventory,
+    CopilotAction,
     Organization,
     Product,
     PurchaseOrder,
@@ -23,15 +31,19 @@ from supplyops_api.schemas import (
     CurrentUserRead,
     CopilotAskRequest,
     CopilotAskResponse,
+    CopilotActionRead,
+    ActionDecisionRequest,
     HealthRead,
     InventoryRead,
     LoginRequest,
     OrganizationUserRead,
+    PurchaseOrderDraftRequest,
     PurchaseOrderLineRead,
     PurchaseOrderRead,
     ShipmentRead,
     SupplierProductRead,
     SupplierRead,
+    SupplierFollowUpDraftRequest,
     TokenRead,
     UserRead,
 )
@@ -46,6 +58,8 @@ app = FastAPI(
 
 DbSession = Annotated[Session, Depends(get_db)]
 AuthenticatedUser = Annotated[User, Depends(get_current_user)]
+ActionRequester = Annotated[User, Depends(require_roles("operator", "manager"))]
+ActionApprover = Annotated[User, Depends(require_roles("manager"))]
 
 
 @app.get("/health", response_model=HealthRead, tags=["meta"])
@@ -93,6 +107,93 @@ async def ask_copilot(request: CopilotAskRequest, current_user: AuthenticatedUse
         raise HTTPException(status_code=502, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail="The copilot could not complete this request.") from exc
+
+
+@app.post("/copilot/actions/purchase-order-draft", response_model=CopilotActionRead, status_code=201, tags=["copilot actions"])
+def request_purchase_order_draft(
+    request: PurchaseOrderDraftRequest,
+    current_user: ActionRequester,
+    db: DbSession,
+) -> CopilotActionRead:
+    try:
+        return prepare_purchase_order_draft(
+            db, current_user.organization_id, current_user.user_id, request
+        )
+    except ActionProposalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/copilot/actions/supplier-follow-up-draft", response_model=CopilotActionRead, status_code=201, tags=["copilot actions"])
+def request_supplier_follow_up_draft(
+    request: SupplierFollowUpDraftRequest,
+    current_user: ActionRequester,
+    db: DbSession,
+) -> CopilotActionRead:
+    try:
+        return prepare_supplier_follow_up_draft(
+            db, current_user.organization_id, current_user.user_id, request
+        )
+    except ActionProposalError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.get("/copilot/actions", response_model=list[CopilotActionRead], tags=["copilot actions"])
+def list_copilot_actions(current_user: AuthenticatedUser, db: DbSession) -> list[CopilotActionRead]:
+    return db.scalars(
+        select(CopilotAction)
+        .where(CopilotAction.organization_id == current_user.organization_id)
+        .order_by(CopilotAction.requested_at.desc())
+    ).all()
+
+
+def _pending_action(action_id: str, current_user: User, db: Session) -> CopilotAction:
+    action = db.scalar(select(CopilotAction).where(
+        CopilotAction.action_id == action_id,
+        CopilotAction.organization_id == current_user.organization_id,
+    ))
+    if action is None:
+        raise HTTPException(status_code=404, detail="Action was not found in your organization")
+    return action
+
+
+@app.post("/copilot/actions/{action_id}/approve", response_model=CopilotActionRead, tags=["copilot actions"])
+def approve_copilot_action(
+    action_id: str,
+    current_user: ActionApprover,
+    db: DbSession,
+) -> CopilotActionRead:
+    action = _pending_action(action_id, current_user, db)
+    try:
+        return decide_action(
+            db,
+            action=action,
+            organization_id=current_user.organization_id,
+            approver_id=current_user.user_id,
+            approve=True,
+        )
+    except ActionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/copilot/actions/{action_id}/reject", response_model=CopilotActionRead, tags=["copilot actions"])
+def reject_copilot_action(
+    action_id: str,
+    request: ActionDecisionRequest,
+    current_user: ActionApprover,
+    db: DbSession,
+) -> CopilotActionRead:
+    action = _pending_action(action_id, current_user, db)
+    try:
+        return decide_action(
+            db,
+            action=action,
+            organization_id=current_user.organization_id,
+            approver_id=current_user.user_id,
+            approve=False,
+            reason=request.reason,
+        )
+    except ActionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 def inventory_read(row: Inventory, product: Product, warehouse: Warehouse) -> InventoryRead:

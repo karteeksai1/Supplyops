@@ -1,6 +1,6 @@
 # Stage 2: FastAPI read-only backend
 
-This service exposes Stage 1 data through authenticated, organization-scoped JSON endpoints. It uses FastAPI, SQLAlchemy 2, Pydantic, and SQLite. SQLite is included with Python, so there is no separate database server to install or start. Supply-chain routes remain read-only; there are no create/update/delete endpoints.
+This service exposes Stage 1 data through authenticated, organization-scoped JSON endpoints. It uses FastAPI, SQLAlchemy 2, Pydantic, and SQLite. SQLite is included with Python, so there is no separate database server to install or start. Supply-chain records can only be changed through the approval-gated action workflow described in Stage 8.
 
 ## Run locally
 
@@ -59,6 +59,11 @@ The application generates a random JWT signing key if `SUPPLYOPS_JWT_SECRET_KEY`
 | `GET /suppliers/{supplier_id}` | Authenticated supplier detail in the user's organization; 404 when absent or owned by another organization |
 | `GET /users` | Manager-only list of users in the manager's own organization |
 | `POST /copilot/ask` | Authenticated Groq copilot that calls read-only MCP tools and returns its sources |
+| `POST /copilot/actions/purchase-order-draft` | Operator or manager submits a purchase-order draft for manager approval |
+| `POST /copilot/actions/supplier-follow-up-draft` | Operator or manager submits a supplier follow-up draft for manager approval |
+| `GET /copilot/actions` | List action requests for the authenticated user's organization |
+| `POST /copilot/actions/{action_id}/approve` | Manager approval; executes the internal draft action |
+| `POST /copilot/actions/{action_id}/reject` | Manager rejection with an optional reason |
 
 Responses include related product, warehouse, supplier, and shipment fields so clients can show useful context without making one request per row. The API derives `below_reorder_point` from current on-hand quantity and the stored reorder point.
 
@@ -74,7 +79,7 @@ curl -X POST http://127.0.0.1:8000/auth/token \
 
 Copy `access_token` from the response and send it as `Authorization: Bearer <token>` on protected routes. The organization ID is loaded from the authenticated user record, never accepted from a request parameter. The Northstar viewer can list Northstar inventory, but `GET /inventory/P-OTHER-100` returns 404 even though that sample record exists for Bluebird. The Bluebird manager can read that record with their own token.
 
-All three roles can read supply-chain data in their own organization. Only managers can call `GET /users`; operators and viewers receive 403. Role permissions for future write actions can be added when those actions exist.
+All three roles can read supply-chain data in their own organization. Only managers can call `GET /users` or approve/reject actions; viewers cannot prepare actions. Operators and managers can prepare action drafts. The requester cannot approve their own request.
 
 ## Learning note
 
@@ -101,3 +106,25 @@ The copilot runs as a compiled LangGraph with five named steps: `understand_ques
 The graph permits at most four MCP calls per question. Each call has an 8 second timeout and the entire MCP session is capped at 12 seconds. Groq calls have a 25 second timeout and no automatic retry. Tool failures and timeouts are kept as evidence errors; incomplete demand windows, absent demand observations, and missing shipment ETAs are reported as inconclusive. The organization scope still comes from the authenticated user and is passed only to the local MCP process.
 
 To check Groq connectivity, the application sends a small authenticated chat request using `GROQ_API_KEY` and the configured `GROQ_MODEL`. A missing or rejected key appears as a clear copilot request error; never paste the key into source control or chat.
+
+## Stage 8: Approval-gated actions
+
+Action preparation creates a `pending_approval` record; it does not change purchase orders or contact a supplier. For example, an operator can prepare a purchase-order draft:
+
+```sh
+curl -X POST http://127.0.0.1:8000/copilot/actions/purchase-order-draft \
+  -H 'Authorization: Bearer <operator-token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"supplier_id":"S-ALPHA","product_id":"P-100","warehouse_id":"W-EAST","quantity":60}'
+```
+
+The response includes the action ID, requester, quoted unit cost, and pending status. A different manager reviews it and approves:
+
+```sh
+curl -X POST http://127.0.0.1:8000/copilot/actions/<action-id>/approve \
+  -H 'Authorization: Bearer <manager-token>'
+```
+
+Approval creates a purchase-order row with `draft` status and a line item, then records the approver, timestamps, and created purchase-order ID in `copilot_actions`. Supplier terms and organization ownership are checked again at approval; if the quote changed, the action is recorded as failed and no order is created. Rejection records the manager and optional reason. The conditional status transition prevents the same pending request from being approved twice.
+
+Supplier follow-up actions store the reviewed subject and message. Approving one finalizes it as an internal draft and records `delivery_status: not_sent`; this project has no email or supplier messaging integration, so no message is sent. The action table is added to new databases by the seed schema. For an existing local database, run `python -m supplyops_api.migrate` once before starting the API to add the audit table.

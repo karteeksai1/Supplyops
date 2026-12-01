@@ -62,6 +62,16 @@ def main() -> None:
             "role_name TEXT NOT NULL REFERENCES roles(role_name), "
             "is_active BOOLEAN NOT NULL DEFAULT 1, created_at TIMESTAMP NOT NULL)"
         )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS copilot_actions ("
+            "action_id TEXT PRIMARY KEY, "
+            "organization_id TEXT NOT NULL REFERENCES organizations(organization_id), "
+            "requested_by_user_id TEXT NOT NULL REFERENCES users(user_id), "
+            "approved_by_user_id TEXT REFERENCES users(user_id), "
+            "action_type TEXT NOT NULL, status TEXT NOT NULL, "
+            "request_payload JSON NOT NULL, result_payload JSON, "
+            "requested_at TIMESTAMP NOT NULL, decided_at TIMESTAMP, completed_at TIMESTAMP)"
+        )
         connection.executemany(
             "INSERT OR IGNORE INTO organizations (organization_id, organization_name) VALUES (?, ?)",
             (("ORG-DEMO", "Northstar Supply Demo"), ("ORG-OTHER", "Bluebird Supply Demo")),
@@ -90,6 +100,10 @@ def main() -> None:
         connection.execute("CREATE INDEX IF NOT EXISTS idx_orders_organization ON purchase_orders (organization_id)")
         connection.execute("CREATE INDEX IF NOT EXISTS idx_supplier_organization ON suppliers (organization_id)")
         connection.execute("CREATE INDEX IF NOT EXISTS idx_users_organization ON users (organization_id)")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_copilot_actions_org_status "
+            "ON copilot_actions (organization_id, status, requested_at)"
+        )
 
         # A second tenant's private product and stock make the isolation example concrete.
         connection.execute(

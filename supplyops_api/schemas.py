@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Literal
 
@@ -129,3 +129,36 @@ class ToolEvidenceRead(BaseModel):
 class CopilotAskResponse(BaseModel):
     answer: str
     sources: list[ToolEvidenceRead]
+
+
+class PurchaseOrderDraftRequest(BaseModel):
+    supplier_id: str = Field(min_length=1, max_length=100)
+    product_id: str = Field(min_length=1, max_length=100)
+    warehouse_id: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(gt=0, le=1_000_000)
+
+
+class SupplierFollowUpDraftRequest(BaseModel):
+    supplier_id: str = Field(min_length=1, max_length=100)
+    subject: str = Field(min_length=3, max_length=200)
+    message: str = Field(min_length=3, max_length=4000)
+
+
+class ActionDecisionRequest(BaseModel):
+    reason: str | None = Field(default=None, max_length=1000)
+
+
+class CopilotActionRead(BaseModel):
+    action_id: str
+    organization_id: str
+    requested_by_user_id: str
+    approved_by_user_id: str | None
+    action_type: Literal["purchase_order_draft", "supplier_follow_up_draft"]
+    status: Literal["pending_approval", "executed", "rejected", "failed"]
+    request_payload: dict[str, Any]
+    result_payload: dict[str, Any] | None
+    requested_at: datetime
+    decided_at: datetime | None
+    completed_at: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)
