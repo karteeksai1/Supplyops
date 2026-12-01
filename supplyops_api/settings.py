@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     redis_url: str = "redis://localhost:6379/0"
     jwt_secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     access_token_expire_minutes: int = 30
+    rate_limit_per_minute: int = Field(default=60, ge=1, le=100_000)
     groq_api_key: SecretStr | None = Field(default=None, validation_alias="GROQ_API_KEY")
     groq_model: str = Field(default="openai/gpt-oss-20b", validation_alias="GROQ_MODEL")
 

@@ -72,6 +72,16 @@ def main() -> None:
             "request_payload JSON NOT NULL, result_payload JSON, "
             "requested_at TIMESTAMP NOT NULL, decided_at TIMESTAMP, completed_at TIMESTAMP)"
         )
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS background_jobs ("
+            "job_id TEXT PRIMARY KEY, "
+            "organization_id TEXT NOT NULL REFERENCES organizations(organization_id), "
+            "requested_by_user_id TEXT NOT NULL REFERENCES users(user_id), "
+            "job_type TEXT NOT NULL, status TEXT NOT NULL, "
+            "progress_percent INTEGER NOT NULL DEFAULT 0, progress_message TEXT NOT NULL, "
+            "request_payload JSON NOT NULL, result_payload JSON, error_message TEXT, "
+            "created_at TIMESTAMP NOT NULL, updated_at TIMESTAMP NOT NULL, completed_at TIMESTAMP)"
+        )
         connection.executemany(
             "INSERT OR IGNORE INTO organizations (organization_id, organization_name) VALUES (?, ?)",
             (("ORG-DEMO", "Northstar Supply Demo"), ("ORG-OTHER", "Bluebird Supply Demo")),
@@ -103,6 +113,10 @@ def main() -> None:
         connection.execute(
             "CREATE INDEX IF NOT EXISTS idx_copilot_actions_org_status "
             "ON copilot_actions (organization_id, status, requested_at)"
+        )
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_background_jobs_org_created "
+            "ON background_jobs (organization_id, created_at)"
         )
 
         # A second tenant's private product and stock make the isolation example concrete.

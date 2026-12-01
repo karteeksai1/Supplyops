@@ -162,3 +162,25 @@ class CopilotActionRead(BaseModel):
     completed_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class ReplenishmentReportRequest(BaseModel):
+    demand_days: int = Field(default=7, ge=1, le=90)
+
+
+class BackgroundJobRead(BaseModel):
+    job_id: str
+    organization_id: str
+    requested_by_user_id: str
+    job_type: Literal["replenishment_report"]
+    status: Literal["queued", "running", "completed", "failed"]
+    progress_percent: int
+    progress_message: str
+    request_payload: dict[str, Any]
+    result_payload: dict[str, Any] | None
+    error_message: str | None
+    created_at: datetime
+    updated_at: datetime
+    completed_at: datetime | None
+
+    model_config = ConfigDict(from_attributes=True)

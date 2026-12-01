@@ -64,6 +64,11 @@ The application generates a random JWT signing key if `SUPPLYOPS_JWT_SECRET_KEY`
 | `GET /copilot/actions` | List action requests for the authenticated user's organization |
 | `POST /copilot/actions/{action_id}/approve` | Manager approval; executes the internal draft action |
 | `POST /copilot/actions/{action_id}/reject` | Manager rejection with an optional reason |
+| `POST /jobs/replenishment-report` | Queue a tenant-scoped replenishment report |
+| `GET /jobs` and `GET /jobs/{job_id}` | Read the authenticated organization's background jobs |
+| `GET /jobs/{job_id}/events` | Stream progress and completion events using Server-Sent Events |
+| `GET /health/live` and `GET /health/ready` | Liveness and database/Redis readiness checks |
+| `GET /metrics` | Prometheus request, latency, MCP, and model metrics |
 
 Responses include related product, warehouse, supplier, and shipment fields so clients can show useful context without making one request per row. The API derives `below_reorder_point` from current on-hand quantity and the stored reorder point.
 
@@ -128,3 +133,40 @@ curl -X POST http://127.0.0.1:8000/copilot/actions/<action-id>/approve \
 Approval creates a purchase-order row with `draft` status and a line item, then records the approver, timestamps, and created purchase-order ID in `copilot_actions`. Supplier terms and organization ownership are checked again at approval; if the quote changed, the action is recorded as failed and no order is created. Rejection records the manager and optional reason. The conditional status transition prevents the same pending request from being approved twice.
 
 Supplier follow-up actions store the reviewed subject and message. Approving one finalizes it as an internal draft and records `delivery_status: not_sent`; this project has no email or supplier messaging integration, so no message is sent. The action table is added to new databases by the seed schema. For an existing local database, run `python -m supplyops_api.migrate` once before starting the API to add the audit table.
+
+## Stage 9: Background reports and progress streaming
+
+Longer replenishment checks run in an RQ worker backed by Redis. Add `SUPPLYOPS_REDIS_URL` to `.env` if Redis is not at `redis://localhost:6379/0`. Install dependencies with `pip install -r requirements-dev.txt`, start Redis in a local/private environment, then start the worker in another terminal:
+
+```sh
+python -m supplyops_api.worker
+```
+
+Start a report request with an authenticated token:
+
+```sh
+curl -X POST http://127.0.0.1:8000/jobs/replenishment-report \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -d '{"demand_days":7}'
+```
+
+The response returns a job ID and `queued` status. Poll `GET /jobs/{job_id}` for the durable status/result, or stream `GET /jobs/{job_id}/events` for `progress`, `complete`, and `failed` events. The stream requires the same organization-scoped bearer token. Browser clients can use `fetch()` with an `Authorization` header and read the response stream; native `EventSource` cannot set that header. Streams close at completion and can be reconnected; they are capped at ten minutes per connection.
+
+The report checks each active product/warehouse inventory position, calculates reorder-point and stockout indicators from the local records, and includes data completeness and a review suggestion. It does not create or approve purchase orders. Job progress, result, and error status are stored in the local database, while RQ holds the queued task. Start one worker process with `python -m supplyops_api.worker`; if Redis is unavailable the API records a failed job and returns HTTP 503. Keep Redis private to the local machine or a trusted network. The job table is included in the fresh seed schema and added to existing databases by `python -m supplyops_api.migrate`.
+
+## Stage 10: Hardened local deployment
+
+This repository does not use Docker. Configuration comes from environment variables in `.env`; `.env.example` lists the supported local settings, including `SUPPLYOPS_DATABASE_URL`, `SUPPLYOPS_REDIS_URL`, `SUPPLYOPS_JWT_SECRET_KEY`, `SUPPLYOPS_ACCESS_TOKEN_EXPIRE_MINUTES`, and `SUPPLYOPS_RATE_LIMIT_PER_MINUTE`. `GROQ_API_KEY` and `GROQ_MODEL` configure the copilot. Replace the example JWT secret with a long random value and never commit `.env`.
+
+For a fresh local database, run `python -m supplyops_api.seed`. For a database from before the action/job tables, run `python -m supplyops_api.migrate` once. Then run `alembic upgrade head` to register the current schema with Alembic. The initial Alembic revision is a non-destructive baseline; future schema changes should be added as revisions and applied with `alembic upgrade head`.
+
+Start Redis, then the worker, then the API in separate terminals:
+
+```sh
+redis-server
+python -m supplyops_api.worker
+uvicorn supplyops_api.main:app --host 127.0.0.1 --port 8000
+```
+
+The API adds a UUID `X-Request-ID` to each response and writes structured JSON request logs with route, status, and latency. It applies a one-minute per-client rate limit; Redis shares counts across API processes, with a local in-memory fallback when Redis is unavailable. `/health/live` checks that the process is serving, while `/health/ready` checks the database and Redis and returns 503 if either is unavailable. Prometheus metrics at `/metrics` track HTTP latency/failures, MCP tool-call counts and latency, and Groq request counts, latency, and reported input/output tokens. Protect the metrics endpoint and use TLS and a trusted reverse proxy if you later expose the service beyond localhost. The rate-limit fallback is per process and is intended for local use; configure Redis and keep it available for shared limits.

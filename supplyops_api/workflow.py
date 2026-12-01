@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import time
 from datetime import date
 from typing import Any, Literal, TypedDict
 
@@ -17,6 +18,7 @@ from supplyops_api.calculations import (
     stockout_risk_before_next_shipment,
 )
 from supplyops_api.mcp_client import server_parameters
+from supplyops_api.observability import MCP_CALLS, MCP_DURATION, MODEL_DURATION, MODEL_REQUESTS, MODEL_TOKENS
 from supplyops_api.schemas import CopilotAskResponse, ToolEvidenceRead
 from supplyops_api.settings import settings
 
@@ -94,6 +96,7 @@ async def _groq_json(prompt: str, user_content: str) -> dict[str, Any]:
     key = settings.groq_api_key.get_secret_value() if settings.groq_api_key else ""
     if not key.strip():
         raise GroqKeyMissingError("Set GROQ_API_KEY in the local .env file to enable the copilot.")
+    started = time.perf_counter()
     try:
         async with AsyncGroq(api_key=key, timeout=GROQ_TIMEOUT_SECONDS, max_retries=0) as client:
             completion = await client.chat.completions.create(
@@ -104,7 +107,14 @@ async def _groq_json(prompt: str, user_content: str) -> dict[str, Any]:
                 max_completion_tokens=MAX_COMPLETION_TOKENS,
             )
     except Exception as exc:
+        MODEL_REQUESTS.labels("groq", settings.groq_model, "error").inc()
+        MODEL_DURATION.labels("groq", settings.groq_model).observe(time.perf_counter() - started)
         raise GroqRequestError("The Groq request failed or timed out.") from exc
+    MODEL_REQUESTS.labels("groq", settings.groq_model, "success").inc()
+    MODEL_DURATION.labels("groq", settings.groq_model).observe(time.perf_counter() - started)
+    if completion.usage is not None:
+        MODEL_TOKENS.labels("groq", settings.groq_model, "input").inc(completion.usage.prompt_tokens or 0)
+        MODEL_TOKENS.labels("groq", settings.groq_model, "output").inc(completion.usage.completion_tokens or 0)
     if not completion.choices or not completion.choices[0].message.content:
         raise GroqRequestError("Groq returned an empty response.")
     try:
@@ -189,10 +199,13 @@ async def fetch_supply_data(state: WorkflowState) -> dict[str, Any]:
                     ):
                         payload = {"error": "Required identifier was not extracted from the question."}
                     else:
+                        tool_started = time.perf_counter()
+                        tool_result = "error"
                         try:
                             result = await asyncio.wait_for(
                                 client.call_tool(tool_name, args), timeout=MCP_TIMEOUT_SECONDS
                             )
+                            tool_result = "error" if result.is_error else "success"
                             structured = _safe_json(result.structured_content)
                             text_blocks = [block.text for block in result.content if hasattr(block, "text")]
                             payload = (
@@ -201,9 +214,14 @@ async def fetch_supply_data(state: WorkflowState) -> dict[str, Any]:
                                 else structured
                             )
                         except TimeoutError:
+                            tool_result = "timeout"
                             payload = {"error": "Read-only tool call timed out."}
                         except Exception:
+                            tool_result = "error"
                             payload = {"error": "Read-only tool call failed."}
+                        finally:
+                            MCP_CALLS.labels(tool_name, tool_result).inc()
+                            MCP_DURATION.labels(tool_name).observe(time.perf_counter() - tool_started)
                     evidence.append({"tool_name": tool_name, "arguments": args, "result": _safe_json(payload)})
     except TimeoutError:
         evidence.append({"tool_name": "mcp_session", "arguments": {}, "result": {"error": "MCP session timed out."}})
