@@ -1,6 +1,6 @@
 from datetime import date
 from decimal import Decimal
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -114,3 +114,18 @@ class CurrentUserRead(UserRead):
 
 class OrganizationUserRead(UserRead):
     organization_id: str
+
+
+class CopilotAskRequest(BaseModel):
+    question: str = Field(min_length=3, max_length=4000)
+
+
+class ToolEvidenceRead(BaseModel):
+    tool_name: str
+    arguments: dict[str, Any]
+    result: Any
+
+
+class CopilotAskResponse(BaseModel):
+    answer: str
+    sources: list[ToolEvidenceRead]

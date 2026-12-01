@@ -1,7 +1,7 @@
 import secrets
 
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pydantic import Field
 
 
 class Settings(BaseSettings):
@@ -9,6 +9,8 @@ class Settings(BaseSettings):
     mcp_organization_id: str = "ORG-DEMO"
     jwt_secret_key: str = Field(default_factory=lambda: secrets.token_urlsafe(32))
     access_token_expire_minutes: int = 30
+    groq_api_key: SecretStr | None = Field(default=None, validation_alias="GROQ_API_KEY")
+    groq_model: str = Field(default="openai/gpt-oss-20b", validation_alias="GROQ_MODEL")
 
     model_config = SettingsConfigDict(env_file=".env", env_prefix="SUPPLYOPS_", extra="ignore")
 

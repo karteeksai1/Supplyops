@@ -58,6 +58,7 @@ The application generates a random JWT signing key if `SUPPLYOPS_JWT_SECRET_KEY`
 | `GET /orders` | Authenticated purchase orders, lines, and shipment ETAs; optional `status` filter |
 | `GET /suppliers/{supplier_id}` | Authenticated supplier detail in the user's organization; 404 when absent or owned by another organization |
 | `GET /users` | Manager-only list of users in the manager's own organization |
+| `POST /copilot/ask` | Authenticated Groq copilot that calls read-only MCP tools and returns its sources |
 
 Responses include related product, warehouse, supplier, and shipment fields so clients can show useful context without making one request per row. The API derives `below_reorder_point` from current on-hand quantity and the stored reorder point.
 
@@ -80,3 +81,15 @@ All three roles can read supply-chain data in their own organization. Only manag
 SQLAlchemy models map Python classes to relational tables. Pydantic schemas validate the JSON returned to API clients. Argon2 password hashes are stored instead of plaintext passwords. Short-lived signed bearer tokens identify the user; the API reloads the active user's organization and role on every request. Each data query filters by that organization. SQLite stores the rows in one local database file, separate from the Python API process.
 
 For the first local MCP server and client, see [MCP_README.md](MCP_README.md).
+
+## Stage 6: AI copilot
+
+Add your key as `GROQ_API_KEY=...` in the local `.env` file; do not commit the key. `GROQ_MODEL` is optional and defaults to `openai/gpt-oss-20b`. Start the API and POST an authenticated JSON body to `/copilot/ask`:
+
+```json
+{"question":"Will BEAN-1K run out in Newark before its next delivery?"}
+```
+
+The endpoint uses the authenticated user's organization when it starts the read-only MCP server, lets Groq select tools, executes only tools advertised by that server, and returns the answer plus tool names, arguments, and data used as sources. Stockout questions retrieve inventory, demand observations, and open purchase orders. The app uses the Stage 4 Python functions for the arithmetic and gives those estimates to the model to explain.
+
+If a product, warehouse, demand history, or shipment ETA is missing, the answer should say that the conclusion is unavailable or inconclusive. The model does not receive direct database access, and the MCP tools remain read-only. The question and selected tool results are sent to Groq to generate the response, so use only data you're permitted to process with that provider.

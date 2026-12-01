@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from supplyops_api.auth import authenticate_user, create_access_token, get_current_user, require_roles
+from supplyops_api.copilot import GroqKeyMissingError, GroqRequestError, answer_question
 from supplyops_api.database import get_db
 from supplyops_api.models import (
     Inventory,
@@ -20,6 +21,8 @@ from supplyops_api.models import (
 )
 from supplyops_api.schemas import (
     CurrentUserRead,
+    CopilotAskRequest,
+    CopilotAskResponse,
     HealthRead,
     InventoryRead,
     LoginRequest,
@@ -78,6 +81,18 @@ def current_user_profile(current_user: AuthenticatedUser, db: DbSession) -> Curr
         organization_id=organization.organization_id,
         organization_name=organization.organization_name,
     )
+
+
+@app.post("/copilot/ask", response_model=CopilotAskResponse, tags=["copilot"])
+async def ask_copilot(request: CopilotAskRequest, current_user: AuthenticatedUser) -> CopilotAskResponse:
+    try:
+        return await answer_question(request.question, current_user.organization_id)
+    except GroqKeyMissingError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except GroqRequestError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="The copilot could not complete this request.") from exc
 
 
 def inventory_read(row: Inventory, product: Product, warehouse: Warehouse) -> InventoryRead:
